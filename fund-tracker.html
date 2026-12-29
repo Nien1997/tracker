@@ -119,6 +119,13 @@ select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/
 .confirm-del{display:none;align-items:center;gap:8px}
 .confirm-del.show{display:flex}
 
+.btn-bk{background:rgba(0,212,170,.1);border:1px solid rgba(0,212,170,.35);border-radius:7px;color:var(--a1);cursor:pointer;font-family:'Noto Sans TC',sans-serif;font-size:12px;padding:5px 10px;margin-top:8px}
+.btn-bk:active{transform:scale(.96)}
+.bk-ta{background:var(--s2);border:1px solid var(--bd);border-radius:8px;color:var(--tx);font-family:'DM Mono',monospace;font-size:11px;line-height:1.5;padding:9px 11px;outline:none;width:100%;height:96px;resize:none;word-break:break-all}
+.bk-ta:focus{border-color:var(--a1)}
+.bk-note{font-size:12px;color:var(--dm);line-height:1.6;margin-bottom:8px}
+.bk-msg{font-size:12px;margin-top:8px;min-height:16px}
+.bk-sep{height:1px;background:var(--bd);margin:18px 0}
 @media(max-width:480px){
   .citem{grid-template-columns:1fr}
   .mincome{text-align:left}
@@ -140,6 +147,7 @@ select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/
   <div class="hmeta">
     <div id="hDate"></div>
     <div class="month" id="hMonth"></div>
+    <button class="btn-bk" id="bkOpen">💾 備份 ／ 還原</button>
   </div>
 </div>
 
@@ -206,10 +214,12 @@ select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/
       <select id="aDur">
         <option value="6">6 個月</option>
         <option value="12">12 個月</option>
+        <option value="custom">自定義</option>
       </select>
+      <input type="number" id="aDurCustom" placeholder="輸入月數" min="1" max="120" style="display:none;margin-top:6px;background:var(--s2);border:1px solid var(--bd);border-radius:8px;color:var(--tx);font-family:'DM Mono',monospace;font-size:14px;padding:9px 11px;outline:none;width:100%">
     </div>
     <div class="fg">
-      <div class="flbl">合約生效日（限週三）</div>
+      <div class="flbl">合約生效日</div>
       <input type="date" id="aDate">
     </div>
   </div>
@@ -285,10 +295,12 @@ select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/
         <select id="eDur">
           <option value="6">6 個月</option>
           <option value="12">12 個月</option>
+          <option value="custom">自定義</option>
         </select>
+        <input type="number" id="eDurCustom" placeholder="輸入月數" min="1" max="120" style="display:none;margin-top:6px;background:var(--s2);border:1px solid var(--bd);border-radius:8px;color:var(--tx);font-family:'DM Mono',monospace;font-size:14px;padding:9px 11px;outline:none;width:100%">
       </div>
       <div class="fg">
-        <div class="flbl">合約生效日（限週三）</div>
+        <div class="flbl">合約生效日</div>
         <input type="date" id="eDate">
       </div>
     </div>
@@ -312,6 +324,30 @@ select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/
         <button class="btn btn-save" id="mSave">儲存變更</button>
       </div>
     </div>
+  </div>
+</div>
+
+<!-- 備份 / 還原 Modal -->
+<div class="overlay" id="bkOverlay">
+  <div class="modal">
+    <div class="mtitle">
+      備份 ／ 還原
+      <button class="mclose" id="bkClose">✕</button>
+    </div>
+
+    <div class="flbl" style="margin-bottom:6px">① 匯出備份</div>
+    <div class="bk-note">按「複製備份代碼」，貼到備忘錄或傳給自己的 Line 存起來。資料不見時，貼回下方即可還原。</div>
+    <textarea class="bk-ta" id="bkOut" readonly></textarea>
+    <div style="margin-top:8px"><button class="btn btn-add" id="bkCopy">複製備份代碼</button></div>
+    <div class="bk-msg" id="bkOutMsg"></div>
+
+    <div class="bk-sep"></div>
+
+    <div class="flbl" style="margin-bottom:6px">② 匯入還原</div>
+    <div class="bk-note">貼上之前備份的代碼。還原會取代目前這個網頁裡的所有合約。</div>
+    <textarea class="bk-ta" id="bkIn" placeholder="貼上備份代碼…"></textarea>
+    <div style="margin-top:8px"><button class="btn btn-save" id="bkRestore">還原資料</button></div>
+    <div class="bk-msg" id="bkInMsg"></div>
   </div>
 </div>
 
@@ -341,6 +377,17 @@ function dbSave() {
 // ═══════════════════════════════════════════════
 // 日期工具
 // ═══════════════════════════════════════════════
+function getAddDuration() {
+  const sel = document.getElementById('aDur').value;
+  if (sel === 'custom') return parseInt(document.getElementById('aDurCustom').value) || 0;
+  return parseInt(sel);
+}
+
+function getEditDuration() {
+  const sel = document.getElementById('eDur').value;
+  if (sel === 'custom') return parseInt(document.getElementById('eDurCustom').value) || 0;
+  return parseInt(sel);
+}
 function today() { const d = new Date(); d.setHours(0,0,0,0); return d; }
 function isWed(s) { return new Date(s+'T12:00:00').getDay() === 3; }
 function addMonths(s, n) {
@@ -414,12 +461,13 @@ function updateAddPrin() {
 }
 
 function refreshAddPrev() {
-  const d = document.getElementById('aDur').value;
+  const d = getAddDuration();
   const s = document.getElementById('aDate').value;
   const el = document.getElementById('aPrev');
-  if (addRate && s) {
+  if (addRate && s && d > 0) {
     const m = Math.round(addUnits*100000*addRate/100);
-    el.textContent = `→ 每月獲利 $${m.toLocaleString()}　到期 ${addMonths(s,parseInt(d))}`;
+    el.textContent = `→ 每月獲利 $${m.toLocaleString()}　到期 ${addMonths(s,d)}`;
+    el.style.color = 'var(--a1)';
   } else { el.textContent=''; }
 }
 
@@ -442,16 +490,23 @@ document.getElementById('addCR').addEventListener('input', e=>{
 });
 document.getElementById('aMinus').addEventListener('click', ()=>{ addUnits=Math.max(1,addUnits-1); updateAddPrin(); });
 document.getElementById('aPlus').addEventListener('click', ()=>{ addUnits++; updateAddPrin(); });
-document.getElementById('aDur').addEventListener('change', refreshAddPrev);
+document.getElementById('aDur').addEventListener('change', function(){
+  const custom = this.value === 'custom';
+  document.getElementById('aDurCustom').style.display = custom ? '' : 'none';
+  refreshAddPrev();
+});
+document.getElementById('aDurCustom').addEventListener('input', refreshAddPrev);
 document.getElementById('aDate').addEventListener('change', function(){
   refreshAddPrev();
 });
 
 document.getElementById('aAddBtn').addEventListener('click', ()=>{
   const s = document.getElementById('aDate').value;
+  const dur = getAddDuration();
   if (!addRate) { alert('請選擇利率'); return; }
   if (!s) { alert('請選擇生效日'); return; }
-  const newC = makeContract(addRate, addUnits*100000, document.getElementById('aDur').value, s);
+  if (!dur || dur < 1) { alert('請輸入合約期限'); return; }
+  const newC = makeContract(addRate, addUnits*100000, dur, s);
   DB.push(newC);
   dbSave(); render();
   // reset
@@ -459,6 +514,9 @@ document.getElementById('aAddBtn').addEventListener('click', ()=>{
   document.querySelectorAll('#addRG .rbtn').forEach(x=>x.classList.remove('on'));
   document.getElementById('addCR').style.display='none';
   document.getElementById('addCR').value='';
+  document.getElementById('aDur').value='6';
+  document.getElementById('aDurCustom').style.display='none';
+  document.getElementById('aDurCustom').value='';
   updateAddPrin();
   document.getElementById('aDate').value=nextWed();
   document.getElementById('aPrev').textContent='';
@@ -477,13 +535,13 @@ function updateEditPrin() {
 }
 
 function refreshEditPrev() {
-  const d=document.getElementById('eDur').value;
+  const d=getEditDuration();
   const s=document.getElementById('eDate').value;
   const el=document.getElementById('ePrev');
-  if (editRate&&s) {
+  if (editRate&&s&&d>0) {
     const m=Math.round(editUnits*100000*editRate/100);
     el.style.display='block';
-    el.textContent=`每月獲利 $${m.toLocaleString()}　利率 ${editRate}%　到期 ${addMonths(s,parseInt(d))}`;
+    el.textContent=`每月獲利 $${m.toLocaleString()}　利率 ${editRate}%　到期 ${addMonths(s,d)}`;
   } else { el.style.display='none'; }
 }
 
@@ -505,7 +563,16 @@ function openModal(id) {
     document.getElementById('eCR').value=c.rate;
   }
   updateEditPrin();
-  document.getElementById('eDur').value=c.duration;
+  // 設定期限，支援自定義
+  const stdDurations = ['6','12'];
+  if (stdDurations.includes(String(c.duration))) {
+    document.getElementById('eDur').value = c.duration;
+    document.getElementById('eDurCustom').style.display = 'none';
+  } else {
+    document.getElementById('eDur').value = 'custom';
+    document.getElementById('eDurCustom').style.display = '';
+    document.getElementById('eDurCustom').value = c.duration;
+  }
   document.getElementById('eDate').value=c.startDate;
   document.getElementById('eMemo').value=c.memo||'';
   document.getElementById('confirmDel').classList.remove('show');
@@ -538,9 +605,13 @@ document.getElementById('eCR').addEventListener('input', e=>{
 });
 document.getElementById('eMinus').addEventListener('click',()=>{ editUnits=Math.max(1,editUnits-1); updateEditPrin(); });
 document.getElementById('ePlus').addEventListener('click',()=>{ editUnits++; updateEditPrin(); });
-document.getElementById('eDur').addEventListener('change',refreshEditPrev);
+document.getElementById('eDur').addEventListener('change', function(){
+  const custom = this.value === 'custom';
+  document.getElementById('eDurCustom').style.display = custom ? '' : 'none';
+  refreshEditPrev();
+});
+document.getElementById('eDurCustom').addEventListener('input', refreshEditPrev);
 document.getElementById('eDate').addEventListener('change',function(){
-  if(this.value&&!isWed(this.value)){alert('合約生效日只能選擇週三！');this.value='';}
   refreshEditPrev();
 });
 document.getElementById('mX').addEventListener('click',closeModal);
@@ -566,9 +637,11 @@ document.getElementById('mSave').addEventListener('click',()=>{
   if(editingId===null) return;
   const s=document.getElementById('eDate').value;
   const memo=document.getElementById('eMemo').value.trim();
+  const dur=getEditDuration();
   if(!editRate){alert('請選擇利率');return;}
   if(!s){alert('請選擇生效日');return;}
-  const updatedC = makeContract(editRate,editUnits*100000,document.getElementById('eDur').value,s,editingId,memo);
+  if(!dur||dur<1){alert('請輸入合約期限');return;}
+  const updatedC = makeContract(editRate,editUnits*100000,dur,s,editingId,memo);
   DB=DB.map(c=>c.id===editingId?updatedC:c);
   dbSave(); render(); closeModal();
 });
@@ -701,6 +774,115 @@ function renderSummary() {
     }
   } else { document.getElementById('nmSec').style.display='none'; }
 }
+
+// ═══════════════════════════════════════════════
+// 備份 / 還原
+// ═══════════════════════════════════════════════
+const BK_PREFIX = 'FUND1:';
+
+function b64enc(str) {
+  const bytes = new TextEncoder().encode(str);
+  let bin = '';
+  bytes.forEach(b => bin += String.fromCharCode(b));
+  return btoa(bin);
+}
+function b64dec(b64) {
+  const bin = atob(b64);
+  const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+  return new TextDecoder().decode(bytes);
+}
+
+function encodeBackup() {
+  return BK_PREFIX + b64enc(JSON.stringify({ v: 1, contracts: DB, nextId }));
+}
+
+// 解析備份代碼，回傳整理好的合約陣列；格式不對就丟出錯誤
+function decodeBackup(text) {
+  const t = String(text).replace(/\s+/g, '');
+  if (!t.startsWith(BK_PREFIX)) throw new Error('這不是備份代碼，請確認有完整複製（開頭是 FUND1:）');
+  let d;
+  try { d = JSON.parse(b64dec(t.slice(BK_PREFIX.length))); }
+  catch (e) { throw new Error('代碼不完整或已損壞，請重新複製'); }
+  if (!d || !Array.isArray(d.contracts)) throw new Error('備份內容格式不正確');
+
+  const used = new Set();
+  let maxId = 0;
+  d.contracts.forEach(c => { const i = parseInt(c.id); if (Number.isInteger(i) && i > maxId) maxId = i; });
+
+  const list = d.contracts.map((c, idx) => {
+    const rate = parseFloat(c.rate), principal = parseInt(c.principal), duration = parseInt(c.duration);
+    if (!(rate > 0) || !(principal > 0) || !(duration > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(String(c.startDate))) {
+      throw new Error('第 ' + (idx + 1) + ' 筆合約資料不完整');
+    }
+    let id = parseInt(c.id);
+    if (!Number.isInteger(id) || used.has(id)) id = ++maxId;
+    used.add(id);
+    return makeContract(rate, principal, duration, c.startDate, id, c.memo || '');
+  });
+  return { list, nextId: Math.max(maxId, ...list.map(c => c.id), 0) + 1 };
+}
+
+async function copyText(text, ta) {
+  try { await navigator.clipboard.writeText(text); return true; } catch (e) {}
+  try {
+    ta.removeAttribute('readonly');
+    ta.focus(); ta.select(); ta.setSelectionRange(0, text.length);
+    const ok = document.execCommand('copy');
+    ta.setAttribute('readonly', '');
+    return ok;
+  } catch (e) { return false; }
+}
+
+function setMsg(id, text, color) {
+  const el = document.getElementById(id);
+  el.textContent = text;
+  el.style.color = color || 'var(--dm)';
+}
+
+function openBackup() {
+  const out = document.getElementById('bkOut');
+  out.value = encodeBackup();
+  document.getElementById('bkIn').value = '';
+  setMsg('bkOutMsg', DB.length === 0 ? '目前沒有合約，備份內容是空的。' : '目前共 ' + DB.length + ' 筆合約。');
+  setMsg('bkInMsg', '');
+  document.getElementById('bkOverlay').classList.add('open');
+}
+function closeBackup() { document.getElementById('bkOverlay').classList.remove('open'); }
+
+document.getElementById('bkOpen').addEventListener('click', openBackup);
+document.getElementById('bkClose').addEventListener('click', closeBackup);
+document.getElementById('bkOverlay').addEventListener('click', e => {
+  if (e.target === document.getElementById('bkOverlay')) closeBackup();
+});
+document.getElementById('bkOut').addEventListener('focus', function () { this.select(); });
+
+document.getElementById('bkCopy').addEventListener('click', async () => {
+  const ta = document.getElementById('bkOut');
+  const ok = await copyText(ta.value, ta);
+  setMsg('bkOutMsg', ok ? '已複製。請貼到備忘錄保存。' : '自動複製失敗，請長按上方代碼全選後手動複製。', ok ? 'var(--gn)' : 'var(--rd)');
+});
+
+document.getElementById('bkRestore').addEventListener('click', () => {
+  const text = document.getElementById('bkIn').value;
+  if (!text.trim()) { setMsg('bkInMsg', '請先貼上備份代碼', 'var(--rd)'); return; }
+  let res;
+  try { res = decodeBackup(text); }
+  catch (e) { setMsg('bkInMsg', e.message, 'var(--rd)'); return; }
+
+  const cur = DB.length;
+  const msg = cur > 0
+    ? '目前有 ' + cur + ' 筆合約，還原後會被備份裡的 ' + res.list.length + ' 筆取代。確定要還原？'
+    : '要還原備份裡的 ' + res.list.length + ' 筆合約嗎？';
+  if (!confirm(msg)) return;
+
+  DB = res.list;
+  nextId = res.nextId;
+  dbSave();
+  render();
+  document.getElementById('bkOut').value = encodeBackup();
+  document.getElementById('bkIn').value = '';
+  setMsg('bkInMsg', '已還原 ' + DB.length + ' 筆合約。', 'var(--gn)');
+});
 
 // ═══════════════════════════════════════════════
 // 啟動
